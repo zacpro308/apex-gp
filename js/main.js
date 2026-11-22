@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { W, KERB, DS, TRACKS, getTrack, previewPoints, locate, bankH } from './tracks.js?v=73729377';
-import { World } from './world.js?v=73729377';
-import { makeCar, disposeCar, setCompound, makeSafetyCar, loadCarModel, AXLE_F, AXLE_R } from './car.js?v=73729377';
-import { Sound } from './audio.js?v=73729377';
-import { Particles, Skids } from './fx.js?v=73729377';
-import { Weather } from './weather.js?v=73729377';
-import { clamp, angDiff, rng, fmt, store, setMaxAniso, smooth } from './util.js?v=73729377';
+import { W, KERB, DS, TRACKS, CAL_LEN, getTrack, previewPoints, locate, bankH } from './tracks.js?v=61452607';
+import { World } from './world.js?v=61452607';
+import { makeCar, disposeCar, setCompound, makeSafetyCar, loadCarModel, AXLE_F, AXLE_R } from './car.js?v=61452607';
+import { Sound } from './audio.js?v=61452607';
+import { Particles, Skids } from './fx.js?v=61452607';
+import { Weather } from './weather.js?v=61452607';
+import { clamp, angDiff, rng, fmt, store, setMaxAniso, smooth } from './util.js?v=61452607';
 
 const $ = id => document.getElementById(id);
 const VMAX = 100;
@@ -1386,14 +1386,16 @@ function updateHUD(dt) {
   }
   updateDrsHud();
   updateProximity(p);
+  mmFrame++;
   const P = Tr.pit, toEntry = ((P.entry - p.idx + Tr.N) % Tr.N) * DS;
   if (world.pitGuide) world.pitGuide.visible = !!(p.pitReq && !p.pit && !p.dnf);
   const hint = $('pitHint');
   if (p.pitReq && !p.pit && !p.inPitRoad && toEntry < 500) { hint.className = 'on'; hint.textContent = (P.side > 0 ? '◀ PIT ENTRY ' : 'PIT ENTRY ▶ ') + Math.round(toEntry) + 'm'; }
   else if (p.inPitRoad && !p.pit && ((p.idx - P.entry + Tr.N) % Tr.N) < P.limIn) { hint.className = 'on'; hint.textContent = 'SLOW TO 80 KM/H FOR THE LIMITER LINE'; }
   else hint.className = 'hidden';
-  drawMinimap();
+  if (mmFrame % 3 === 0) drawMinimap();
 }
+let mmFrame = 0;
 function updateProximity(p) {
   let L = 0, R = 0, B = 0; const h = p.h, sh = Math.sin(h), ch = Math.cos(h);
   for (const o of game.cars) {
@@ -1457,7 +1459,7 @@ function showResults() {
   let fl = Infinity; rows.forEach(r => fl = Math.min(fl, r.c.bestLap));
   const pIdx = rows.findIndex(r => r.c.isPlayer) + 1, pr = rows[pIdx - 1];
   $('resTitle').textContent = pr.c.dnf ? 'Retired' : pIdx === 1 ? 'Victory!' : 'Finished P' + pIdx;
-  $('resSub').textContent = (champ ? 'Round ' + (settings.track + 1) + ' of ' + TRACKS.length + ' · ' : '') + Tr.def.name + ' · ' + game.laps + ' laps';
+  $('resSub').textContent = (champ ? 'Round ' + (settings.track + 1) + ' of ' + CAL_LEN + ' · ' : '') + Tr.def.name + ' · ' + game.laps + ' laps';
   let html = '<tr><th>Pos</th><th>Driver</th><th>Team</th><th>Time</th><th>Best lap</th><th>Tyres</th>' + (champ ? '<th>Pts</th>' : '') + '</tr>';
   rows.forEach((r, k) => {
     const time = r.c.dnf ? 'DNF' : k === 0 ? fmt(r.t) : '+' + (r.t - rows[0].t).toFixed(3) + (r.est ? '*' : '');
@@ -1471,7 +1473,7 @@ function showResults() {
   if (champ) {
     const s = game.season;
     rows.forEach(r => { s.pts[r.c.code] = (s.pts[r.c.code] || 0) + r.pts; });
-    s.round++; s.finished = s.round >= TRACKS.length; saveSeason(s);
+    s.round++; s.finished = s.round >= CAL_LEN; saveSeason(s);
     const names = { YOU: ['You', LIVERIES[settings.livery]] };
     s.lineup.forEach((l, k) => { names[DRIVERS[l.di][1]] = [DRIVERS[l.di][0], k === 0 ? LIVERIES[settings.livery] : TEAMS[teamIdxOf(l.di)].color]; });
     const tab = Object.entries(s.pts).sort((a, b) => b[1] - a[1]);
@@ -1492,13 +1494,13 @@ function refreshMenu() {
   $('optQuali').style.opacity = mode === 'tt' ? 0.35 : 1; $('optWx').style.opacity = mode === 'tt' ? 0.35 : 1;
   $('seasonBox').classList.toggle('hidden', mode !== 'champ');
   if (mode === 'champ') {
-    if (s && !s.finished) { settings.track = s.round; $('seasonInfo').innerHTML = 'Round <b>' + (s.round + 1) + '</b> of ' + TRACKS.length + ' · You have <b>' + (s.pts.YOU || 0) + '</b> pts<br><small>' + s.laps + ' laps · AI ' + (s.ai ?? 50) + '/100 · ' + s.opp + ' rivals · your teammate: ' + DRIVERS[s.lineup[0].di][0] + '</small>'; $('newSeason').classList.remove('hidden'); }
+    if (s && !s.finished) { settings.track = s.round; $('seasonInfo').innerHTML = 'Round <b>' + (s.round + 1) + '</b> of ' + CAL_LEN + ' · You have <b>' + (s.pts.YOU || 0) + '</b> pts<br><small>' + s.laps + ' laps · AI ' + (s.ai ?? 50) + '/100 · ' + s.opp + ' rivals · your teammate: ' + DRIVERS[s.lineup[0].di][0] + '</small>'; $('newSeason').classList.remove('hidden'); }
     else { settings.track = 0; $('seasonInfo').innerHTML = 'A 24-round season. 25-18-15-12-10-8-6-4-2-1 points.<br><small>Uses the laps, rivals and AI skill above. You get a teammate.</small>'; $('newSeason').classList.add('hidden'); }
   }
   $('startBtn').textContent = mode === 'tt' ? 'Start Time Trial' : mode === 'champ' ? (s && !s.finished ? 'Start Round ' + (s.round + 1) : 'Start Season') : 'Start Weekend';
   document.querySelectorAll('#swatches button').forEach((b, k) => b.classList.toggle('on', k === settings.livery));
   $('aiSlider').value = settings.ai; $('aiVal').textContent = settings.ai; $('aiDesc').textContent = aiLabel(settings.ai);
-  document.querySelectorAll('.tcard').forEach((c, k) => { c.classList.toggle('on', k === settings.track); c.classList.toggle('locked', mode === 'champ'); });
+  document.querySelectorAll('.tcard').forEach((c, k) => { c.classList.toggle('on', k === settings.track); c.classList.toggle('locked', mode === 'champ'); c.classList.toggle('hidden', mode === 'champ' && !!TRACKS[k].extra); });
   const d = TRACKS[settings.track];
   $('tiName').textContent = d.name; $('tiBlurb').textContent = d.loc + ' · ' + (d.type === 'street' ? 'Street circuit · ' : 'Permanent circuit · ') + d.blurb;
   const on = document.querySelector('.tcard.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -1530,7 +1532,7 @@ function initMenu() {
     const { path, map } = trackPath(pv.pts.length, k => pv.pts[k][0], k => pv.pts[k][1], 120, 10);
     const s = d.scale || 1, a = d.pts[0], b = d.pts[1];
     drawShape(g, path, map, [(a[0] + (b[0] - a[0]) * 0.6) * s, (a[1] + (b[1] - a[1]) * 0.6) * s], 3);
-    el.innerHTML = '<div class="rnd">' + String(i + 1).padStart(2, '0') + '</div><div class="pv"></div><div><div class="nm">' + d.name + '</div><div class="lc">' + d.loc + '</div><div class="st">' + cardStats(i) + '</div></div>';
+    el.innerHTML = '<div class="rnd">' + (d.extra ? 'EX' : String(i + 1).padStart(2, '0')) + '</div><div class="pv"></div><div><div class="nm">' + d.name + '</div><div class="lc">' + d.loc + '</div><div class="st">' + cardStats(i) + '</div></div>';
     el.querySelector('.pv').appendChild(cv);
     el.onclick = () => selectTrack(i);
     $('trackList').appendChild(el);
@@ -1593,9 +1595,23 @@ function renderWeather(dt) {
     weather.render(dt, camera, rain);
   } else { weather.render(dt, camera, 0); }
 }
+/* keep things smooth on slower computers: if frames take too long, render at a slightly lower resolution */
+let perfAcc = 0, perfN = 0, pixelScale = 1;
+function adaptResolution(ms) {
+  if (ms > 200 || document.hidden) return;
+  perfAcc += ms; perfN++;
+  if (perfAcc < 2000) return;
+  const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
+  const before = pixelScale;
+  if (avg > 21 && pixelScale > 0.6) pixelScale = Math.round((pixelScale - 0.1) * 10) / 10;
+  else if (avg < 13 && pixelScale < 1) pixelScale = Math.round((pixelScale + 0.1) * 10) / 10;
+  if (pixelScale !== before) { renderer.setPixelRatio(pixelScale); renderer.setSize(innerWidth, innerHeight); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  const rawMs = now - last;
+  const dt = Math.min(0.05, rawMs / 1000); last = now; clock += dt;
+  adaptResolution(rawMs);
   if (game.state === 'race' && game.player) {
     if (!game.paused) {
       update(dt); updateCarVisuals(dt);
@@ -1622,7 +1638,7 @@ function updateSound(dt) {
   sound.update(dt, { on: true, rpm: p.rpm, throttle: game.phase === 'lights' ? (keys.w ? 1 : 0) : p.inp.throttle, gear: p.gear, speed: Math.abs(p.v), kerb: p.surf === 1, slide: Math.max(Math.abs(p.slip) * 2.5, lock ? 0.6 : 0, p.scrub > 0.9 ? 0.4 : 0) * (weather.N && weather.wetAt(p.idx) > 0.3 ? 0.2 : 1), rain: weather.N ? weather.rainAt(p.idx) : 0, impact: p.impact || 0, rival });
   p.impact = 0;
 }
-await loadCarModel('js/car.bin?v=73729377');
+await loadCarModel('js/car.bin?v=61452607');
 initMenu();
 requestAnimationFrame(frame);
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTex } from './util.js?v=73729377';
+import { canvasTex } from './util.js?v=61452607';
 
 /* A generic open-wheeler built to the shape of the 2025 technical rules:
    ground-effect floor, undercut sidepods with downwash ramps, 4-element front wing,
@@ -231,26 +231,37 @@ function makeExtCar(g, fwing, rwing, mats, compound) {
   // painted (not metallic) livery
   mats.body.metalness = 0.05; mats.body.roughness = 0.42; mats.body.clearcoatRoughness = 0.18;
   mats.acc.metalness = 0.05; mats.acc.roughness = 0.45;
+  // two levels of detail: full model up close, a light version once the car is more than ~45 m away
+  const hi = new THREE.Group(), lo = new THREE.Group(), lod = new THREE.LOD();
+  lod.addLevel(hi, 0); lod.addLevel(lo, 45); g.add(lod);
+  g.remove(fwing); g.remove(rwing); hi.add(fwing, rwing);
+  const fwLo = new THREE.Group(), rwLo = new THREE.Group(); lo.add(fwLo, rwLo);
   const add = (name, mat, parent) => { if (P[name]) parent.add(new THREE.Mesh(P[name].geo, mat)); };
-  add('body', mats.body, g); add('acc', mats.acc, g); add('carbon', CARBON, g);
+  add('body', mats.body, hi); add('acc', mats.acc, hi); add('carbon', CARBON, hi);
   add('fw_acc', mats.acc, fwing); add('fw_carbon', CARBON, fwing); add('rw_acc', mats.acc, rwing);
-  // clean halo (the model's own one was lumpy): a titanium tube round the cockpit plus the centre pillar
-  g.add(new THREE.Mesh(EXT_HALO, HALO_MAT), new THREE.Mesh(EXT_PILLAR, HALO_MAT));
-  for (const sx of [1, -1]) { const foot = new THREE.Mesh(EXT_FOOT, HALO_MAT); foot.position.set(sx * 0.33, 0.79, 0.13); g.add(foot); }
-  // clean 18" wheels built to the model's measured hubs and radius
+  add('body_lo', mats.body, lo); add('acc_lo', mats.acc, lo); add('carbon_lo', CARBON, lo);
+  add('fw_acc_lo', mats.acc, fwLo); add('fw_carbon_lo', CARBON, fwLo); add('rw_acc_lo', mats.acc, rwLo);
+  // clean halo (the model's own one was lumpy), merged into one piece
+  hi.add(new THREE.Mesh(extHalo(), HALO_MAT));
+  // clean 18" wheels built to the model's measured hubs and radius (simple cylinders on the far version)
   const W = extWheels(R), hx = EXT.meta.hubX || { f: 1.02, r: 1.06 };
   const wheels = [], stripes = [];
   for (const [front, sx] of [[true, 1], [true, -1], [false, 1], [false, -1]]) {
-    const geo = front ? W.front : W.rear;
-    const pivot = new THREE.Group(); pivot.position.set(sx * ((front ? hx.f : hx.r) - geo.w / 2), R, front ? EXT.meta.axleF : EXT.meta.axleR); g.add(pivot);
+    const geo = front ? W.front : W.rear, pos = [sx * ((front ? hx.f : hx.r) - geo.w / 2), R, front ? EXT.meta.axleF : EXT.meta.axleR];
+    const pivot = new THREE.Group(); pivot.position.set(...pos); hi.add(pivot);
     const spin = new THREE.Group(); pivot.add(spin);
     spin.add(new THREE.Mesh(geo.tyre, M.wheelMats.tyre), new THREE.Mesh(geo.rim, M.wheelMats.rim));
     const face = new THREE.Mesh(geo.face, M.wheelMats.face); face.position.x = sx * (geo.w / 2 - 0.004); face.rotation.y = sx * Math.PI / 2; spin.add(face);
-    const inner = new THREE.Mesh(geo.face, M.wheelMats.face); inner.position.x = -sx * (geo.w / 2 - 0.004); inner.rotation.y = -sx * Math.PI / 2; spin.add(inner);
     for (const s2 of [1, -1]) { const st = new THREE.Mesh(geo.stripe, M.wheelMats[compound]); st.position.x = s2 * (geo.w / 2 + 0.002); spin.add(st); stripes.push(st); }
     wheels.push({ pivot, spin, front });
+    const pLo = new THREE.Group(); pLo.position.set(...pos); lo.add(pLo);
+    const sLo = new THREE.Group(); pLo.add(sLo); sLo.add(new THREE.Mesh(front ? W.loF : W.loR, M.wheelMats.tyre));
+    wheels.push({ pivot: pLo, spin: sLo, front });
   }
-  const steering = new THREE.Group(); steering.position.set(0, 0.62, 0.55); steering.rotation.x = -0.55; g.add(steering);
+  // damage hides wings on both detail levels
+  const both = (a, b) => ({ get visible() { return a.visible; }, set visible(v) { a.visible = v; b.visible = v; } });
+  fwing = both(fwing, fwLo); rwing = both(rwing, rwLo);
+  const steering = new THREE.Group(); steering.position.set(0, 0.62, 0.55); steering.rotation.x = -0.55; hi.add(steering);
   steering.add(new THREE.Mesh(SW, DARK));
   for (const sx of [1, -1]) { const gr = new THREE.Mesh(SW_GRIP, CARBON); gr.position.set(sx * 0.15, -0.01, 0); steering.add(gr); }
   const scr = new THREE.Mesh(SW_SCREEN, SCREEN_MAT); scr.position.set(0, 0.015, -0.026); scr.rotation.y = Math.PI; steering.add(scr);
@@ -262,19 +273,27 @@ const HALO_MAT = new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.
 const EXT_HALO = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.33, 0.79, 0.13], [0.335, 0.88, 0.3], [0.27, 0.935, 0.6], [0, 0.95, 0.8], [-0.27, 0.935, 0.6], [-0.335, 0.88, 0.3], [-0.33, 0.79, 0.13]].map(p => new THREE.Vector3(...p))), 64, 0.03, 12);
 const EXT_PILLAR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.95, 0.8), new THREE.Vector3(0, 0.9, 0.9), new THREE.Vector3(0, 0.79, 1.02)]), 16, 0.034, 12);
 const EXT_FOOT = new THREE.CylinderGeometry(0.035, 0.05, 0.08, 12);
-let EXT_WHEELS = null;
+let EXT_WHEELS = null, EXT_HALO_ALL = null;
+function extHalo() {
+  if (EXT_HALO_ALL) return EXT_HALO_ALL;
+  const parts = [EXT_HALO, EXT_PILLAR].map(g => g.index ? g.toNonIndexed() : g.clone());
+  for (const sx of [1, -1]) { const f = EXT_FOOT.toNonIndexed(); f.translate(sx * 0.33, 0.79, 0.13); parts.push(f); }
+  parts.forEach(p => { if (p.attributes.uv) p.deleteAttribute('uv'); });
+  return (EXT_HALO_ALL = mergeGeometries(parts, false));
+}
 function extWheels(R) {
   if (EXT_WHEELS) return EXT_WHEELS;
   // low-profile 18" tyre: rounded shoulders, flat tread, rim + wheel cover
   const prof = (w, rim) => [[rim, -w / 2], [R - 0.045, -w / 2 - 0.004], [R - 0.012, -w / 2 + 0.022], [R, -w / 2 + 0.055], [R, w / 2 - 0.055], [R - 0.012, w / 2 - 0.022], [R - 0.045, w / 2 + 0.004], [rim, w / 2]].map(p => new THREE.Vector2(p[0], p[1]));
   const mk = w => ({
-    tyre: new THREE.LatheGeometry(prof(w, 0.24), 48).rotateZ(Math.PI / 2),
-    rim: new THREE.CylinderGeometry(0.245, 0.245, w - 0.01, 32, 1, true).rotateZ(Math.PI / 2),
-    face: new THREE.CircleGeometry(0.245, 32),
-    stripe: new THREE.TorusGeometry(R - 0.06, 0.008, 4, 48).rotateY(Math.PI / 2),
+    tyre: new THREE.LatheGeometry(prof(w, 0.24), 30).rotateZ(Math.PI / 2),
+    rim: new THREE.CylinderGeometry(0.245, 0.245, w - 0.01, 20, 1, true).rotateZ(Math.PI / 2),
+    face: new THREE.CircleGeometry(0.245, 20),
+    stripe: new THREE.TorusGeometry(R - 0.06, 0.008, 3, 30).rotateY(Math.PI / 2),
     w,
   });
-  return (EXT_WHEELS = { front: mk(0.32), rear: mk(0.4) });
+  const lo = w => new THREE.CylinderGeometry(R, R, w, 12).rotateZ(Math.PI / 2);
+  return (EXT_WHEELS = { front: mk(0.32), rear: mk(0.4), loF: lo(0.32), loR: lo(0.4) });
 }
 
 export function setCompound(c, comp) { const m = MODEL.wheelMats[comp] || MODEL.wheelMats.medium; c.stripes.forEach(s => s.material = m); }

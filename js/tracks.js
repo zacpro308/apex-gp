@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp } from './util.js?v=73729377';
+import { clamp } from './util.js?v=61452607';
 
 export const W = 7;        // road half-width (m)
 export const KERB = 1.4;   // kerb width (m)
@@ -101,7 +101,25 @@ export const TRACKS = [
     pts: [[-683, -473], [-328, -691], [-45, -827], [164, -825], [360, -640], [462, -372], [555, -264], [654, -150], [670, -43], [594, 41], [534, 130], [470, 244], [349, 258], [174, 444], [11, 431], [-170, 319], [-286, 219], [-487, 180], [-636, 149], [-743, 97], [-874, 95], [-1018, 8], [-1030, -158], [-930, -327]] },
   { id: 'neonbay', name: 'Neon Bay Night', loc: 'Neon Bay', blurb: 'The season finale: a neon-lit street circuit at midnight.', theme: 'streetNight', type: S, runoff: 1.2, scale: 9,
     pts: [[-40, 0], [25, 0], [31, 6], [31, 22], [25, 28], [6, 28], [0, 34], [0, 46], [-6, 52], [-32, 52], [-38, 46], [-38, 32], [-28, 24], [-30, 14], [-44, 12], [-52, 4], [-50, -3]] },
+  // extra circuits (Quick Race / Time Trial), not part of the 24-round calendar
+  { id: 'oakridge', name: 'Oakridge Club Circuit', loc: 'Oakridge', blurb: 'Short, punchy club circuit with a fast first sector.', theme: 'autumn', runoff: 10, scale: 1, extra: true,
+    pts: [[-484,309],[-528,78],[-677,-62],[-616,-185],[-458,-253],[-317,-318],[-225,-300],[-108,-294],[55,-290],[204,-293],[388,-304],[421,-162],[474,-1],[419,136],[318,147],[190,169],[115,264],[-41,253],[-110,187],[-337,208]] },
+  { id: 'millbrook', name: 'Millbrook Park', loc: 'Millbrook', blurb: 'Tight, twisty club track. Hairpins and quick changes of direction.', theme: 'park', runoff: 10, scale: 1, extra: true,
+    pts: [[478,251],[244,282],[74,180],[-45,201],[-222,201],[-314,93],[-326,-30],[-360,-113],[-368,-245],[-188,-374],[-91,-339],[81,-276],[278,-221],[404,-246],[419,-156],[495,-49],[420,122]] },
+  { id: 'heathfield', name: 'Heathfield Raceway', loc: 'Heathfield', blurb: 'Flowing old-school club circuit through the heath.', theme: 'moor', runoff: 10, scale: 1, extra: true,
+    pts: [[-66,-329],[180,-294],[363,-214],[512,-99],[479,83],[479,197],[391,295],[222,432],[56,398],[-37,316],[-118,225],[-296,144],[-432,89],[-492,-79],[-349,-192],[-249,-273]] },
+  { id: 'westcombe', name: 'Westcombe Circuit', loc: 'Westcombe Valley', blurb: 'Sweeping club layout with a long back straight.', theme: 'river', runoff: 10, scale: 1, extra: true,
+    pts: [[-157,-412],[85,-385],[298,-301],[384,-172],[449,-29],[401,83],[290,157],[195,188],[52,304],[-127,225],[-304,292],[-418,230],[-541,87],[-631,-89],[-588,-226],[-435,-283],[-294,-381]] },
+  { id: 'silverlake', name: 'Silverlake Grand Prix Circuit', loc: 'Silverlake', blurb: 'Full-length GP layout around the lake. Plenty of overtaking spots.', theme: 'lake', runoff: 14, scale: 1, extra: true,
+    pts: [[-210,636],[-459,446],[-561,347],[-471,274],[-378,278],[-276,90],[-300,-46],[-193,-118],[-96,-214],[14,-263],[204,-198],[374,-203],[532,-183],[661,-61],[655,127],[631,375],[602,490],[529,621],[385,674],[176,854],[14,758]] },
+  { id: 'portmere', name: 'Portmere Street Circuit', loc: 'Portmere', blurb: 'Daytime street race through the harbour district.', theme: 'city', type: 'street', runoff: 1.2, scale: 1, extra: true,
+    pts: [[-287,-189],[413,-189],[441,-161],[441,-30],[425,-10],[425,10],[441,30],[441,161],[413,189],[91,189],[63,161],[63,91],[35,63],[-161,63],[-189,91],[-189,161],[-217,189],[-413,189],[-441,161],[-441,91],[-413,63],[-343,63],[-315,35],[-315,-161]] },
+  { id: 'emberfall', name: 'Emberfall Night Street', loc: 'Emberfall', blurb: 'Neon-lit night street race. Walls everywhere.', theme: 'streetNight', type: 'street', runoff: 1.2, scale: 1, extra: true,
+    pts: [[-405,-186],[33,-186],[62,-157],[62,-91],[91,-62],[157,-62],[186,-91],[186,-157],[215,-186],[405,-186],[434,-157],[434,-30],[450,-10],[450,10],[434,30],[434,157],[405,186],[339,186],[310,157],[310,91],[281,62],[91,62],[62,91],[62,157],[33,186],[-281,186],[-310,157],[-310,91],[-339,62],[-405,62],[-434,33],[-434,-157]] },
 ];
+
+/* the championship uses the first 24 circuits; the rest are extras */
+export const CAL_LEN = 24;
 
 /* Lightweight centreline for menu previews */
 export function previewPoints(def, n = 240) {
@@ -226,13 +244,18 @@ function buildTrackData(def) {
 
   // DRS: every long flat-out section (including gently curving straights), detection 150 m before
   {
-    const flat = i => T.vprof[i] >= 88;
-    let s0 = 0; while (s0 < N && flat(s0)) s0++;
-    const runs = []; let rs = -1;
-    for (let k = 0; k <= N; k++) {
-      const i = (s0 + k) % N, st = k < N && flat(i);
-      if (st && rs < 0) rs = k;
-      if (!st && rs >= 0) { if (k - rs >= 120) runs.push([rs, k - 1]); rs = -1; }
+    // tight tracks with no truly flat-out section fall back to their fastest straights
+    let runs = [], s0 = 0;
+    for (const [vmin, minLen] of [[88, 120], [78, 100], [68, 85]]) {
+      const flat = i => T.vprof[i] >= vmin;
+      s0 = 0; while (s0 < N && flat(s0)) s0++;
+      runs = []; let rs = -1;
+      for (let k = 0; k <= N; k++) {
+        const i = (s0 + k) % N, st = k < N && flat(i);
+        if (st && rs < 0) rs = k;
+        if (!st && rs >= 0) { if (k - rs >= minLen) runs.push([rs, k - 1]); rs = -1; }
+      }
+      if (runs.length) break;
     }
     runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
     T.drs = runs.slice(0, N > 2300 ? 4 : 3).map(([a, b]) => {

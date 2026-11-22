@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, KERB, DS, bankH } from './tracks.js?v=73729377';
-import { rng, makeNoise, canvasTex, normalTex, noiseFill, smooth, clamp } from './util.js?v=73729377';
+import { W, KERB, DS, bankH } from './tracks.js?v=61452607';
+import { rng, makeNoise, canvasTex, normalTex, noiseFill, smooth, clamp } from './util.js?v=61452607';
 
 const TMP_GREY = new THREE.Color('#8b939c');
 const AD_WORDS = ['APEX GP', 'NOVA FUEL', 'KITE TYRES', 'ORBITAL', 'HELIX', 'SUMMIT', 'VOLTA', 'RAPIDE', 'ZENITH', 'TORQUE+'];
@@ -16,6 +16,7 @@ function textures() {
   TX.asphalt = canvasTex(512, 512, (g, w, h) => noiseFill(g, w, h, '#4a4c51', 30, 3, 0.05));
   TX.asphaltN = normalTex(512, 512, (g, w, h) => noiseFill(g, w, h, '#808080', 90, 4, 0.08), 2.2);
   TX.kerb = canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#c8202a'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#f1f1f1'; g.fillRect(0, h / 2, w, h / 2); const id = g.getImageData(0, 0, w, h); for (let i = 0; i < id.data.length; i += 4) { const n = (r() - 0.5) * 18; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n; } g.putImageData(id, 0, 0); });
+  TX.kerbN = normalTex(64, 128, (g, w, h) => { for (let y = 0; y < h; y++) { const v = 128 + 110 * Math.sin(y / h * Math.PI * 2 * 8); g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(0, y, w, 1); } }, 2.5);
   TX.paint = canvasTex(128, 128, (g, w, h) => noiseFill(g, w, h, '#e8e8e8', 22, 8));
   TX.gravel = canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#c9b48a', 60, 9, 0.25));
   TX.gravelN = normalTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#808080', 140, 10, 0.3), 3);
@@ -228,12 +229,12 @@ export class World {
       : new THREE.MeshStandardMaterial({ map: tx.verge, color: th.grass, roughness: 1 });
     for (const s of [1, -1]) add(ribbon(T, 0, N, [col(s * W, 0.01, 0), i => [s * (sideLim(T, s)(i) + 0.3), 0.01, 1]], T.street ? 6 : 16), vergeMat);
     // kerbs
-    const kerbMat = new THREE.MeshStandardMaterial({ map: tx.kerb, roughness: 0.55 });
-    const apronMat = new THREE.MeshStandardMaterial({ map: tx.paint, color: th.apron, roughness: 0.7 });
+    const kerbMat = new THREE.MeshStandardMaterial({ map: tx.kerb, normalMap: tx.kerbN, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.55 });
+    const apronMat = new THREE.MeshStandardMaterial({ map: tx.paint, color: '#3a8a46', roughness: 0.75 });
     for (const [s0, e0] of T.kerbs) {
       const cnt = e0 - s0;
       for (const s of [1, -1]) {
-        add(ribbon(T, s0, cnt, [col(s * (W - 0.03), 0.025, 0), col(s * (W + 0.55), 0.075, 0.4), col(s * (W + KERB - 0.25), 0.065, 0.8), col(s * (W + KERB), 0.018, 1)], 4), kerbMat);
+        add(ribbon(T, s0, cnt, [col(s * (W - 0.03), 0.025, 0), col(s * (W + 0.55), 0.075, 0.4), col(s * (W + KERB - 0.25), 0.065, 0.8), col(s * (W + KERB), 0.018, 1)], 2), kerbMat);
         if (!T.street) add(ribbon(T, s0, cnt, [col(s * (W + KERB), 0.02, 0), i => [s * Math.min(W + KERB + 2.4, sideLim(T, s)(i) - 0.5), 0.02, 1]], 4), apronMat);
       }
     }
@@ -459,7 +460,7 @@ export class World {
     const leaf = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85, flatShading: true });
     if (sc2.trees) {
       const pts = scatter(Math.round(sc2.trees * mult), minTree, 900);
-      const crown = mergeGeometries([new THREE.IcosahedronGeometry(3.6, 1).translate(0, 9, 0), new THREE.IcosahedronGeometry(2.8, 1).translate(1.8, 7.5, 0.8), new THREE.IcosahedronGeometry(2.6, 1).translate(-1.6, 7.8, -0.9), new THREE.IcosahedronGeometry(2.4, 1).translate(0.2, 11.2, -0.3)]);
+      const crown = mergeGeometries([new THREE.IcosahedronGeometry(3.6, 0).translate(0, 9, 0), new THREE.IcosahedronGeometry(2.8, 0).translate(1.8, 7.5, 0.8), new THREE.IcosahedronGeometry(2.6, 0).translate(-1.6, 7.8, -0.9), new THREE.IcosahedronGeometry(2.4, 0).translate(0.2, 11.2, -0.3)]);
       const sc = pts.map(() => 0.7 + r() * 0.9), ry = pts.map(() => r() * 6.28);
       const place = (d, p, k) => { d.scale.setScalar(sc[k]); d.rotation.y = ry[k]; };
       inst(new THREE.CylinderGeometry(0.35, 0.55, 7, 6).translate(0, 3.5, 0), bark, pts, place);
