@@ -78,7 +78,8 @@ button{font-family:inherit;cursor:pointer}
 input[type=range]{width:100%;accent-color:var(--acc);height:22px}
 #splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;background:radial-gradient(ellipse at center,#1a1c26 0,#06070b 70%)}
 #splash .logo{font-size:96px}
-#splash .warn{font-size:clamp(40px,7vw,88px);font-weight:800;font-style:italic;text-align:center;line-height:1.02;color:#fff;text-shadow:0 0 40px rgba(255,204,0,.25)}
+#splash .tagline{margin-top:-22px;font-size:clamp(18px,2.4vw,26px);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:center}
+#splash #acceptBtn{min-width:260px;font-size:34px;font-weight:800;font-style:italic;letter-spacing:.12em;padding:14px 48px}
 #acceptBtn{font-size:34px;padding:16px 56px}
 
 #carPanel{position:absolute;left:50%;bottom:18px;transform:translateX(calc(-50% - 290px));padding:10px 14px;display:flex;gap:14px;align-items:center}
@@ -268,8 +269,8 @@ table.res tr.me td{background:rgba(255,204,0,.16);color:var(--acc);font-weight:7
 
 <div id="splash">
   <div class="logo">APEX<span>GP</span></div>
-  <div class="warn">THIS GAME IS FOR<br>BREAK TIME ONLY</div>
-  <button class="btn primary" id="acceptBtn">I ACCEPT</button>
+  <div class="tagline">Open-wheel racing · 24-round world championship</div>
+  <button class="btn primary" id="acceptBtn">PLAY</button>
 </div>
 
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
