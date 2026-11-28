@@ -6,6 +6,7 @@ import { Sound } from './audio.js?v=61452607';
 import { Particles, Skids } from './fx.js?v=61452607';
 import { Weather } from './weather.js?v=61452607';
 import { clamp, angDiff, rng, fmt, store, setMaxAniso, smooth } from './util.js?v=61452607';
+import { initPlatform, onPortal, loadingStart, loadingStop, gameplayStart, gameplayStop, midgameAd, rewardedAd } from './platform.js?v=61452607';
 
 const $ = id => document.getElementById(id);
 const VMAX = 100;
@@ -336,6 +337,8 @@ function showStrategy() {
     box.appendChild(el);
   });
   game.stratPick = 0; game.stratOpts = opts;
+  const boost = $('stratBoost'); boost.textContent = '▶ Watch a short ad: start 3 places higher';
+  boost.classList.toggle('hidden', !onPortal() || game.grid.indexOf(game.player) === 0);
   hideAllOverlays(); $('hud').classList.add('hidden'); $('strategy').classList.remove('hidden');
   game.phase = 'idle';
 }
@@ -1544,8 +1547,21 @@ function initMenu() {
   $('pResume').onclick = () => togglePause(false);
   $('pRestart').onclick = () => { if (settings.mode === 'champ') return; withLoading(startWeekend); };
   $('pEnd').onclick = () => { togglePause(false); if (!isRace() && game.session !== 'tt') { game.player.lapInvalid = false; endQualiSession(); } };
-  $('pQuit').onclick = toMenu; $('rMenu').onclick = toMenu;
-  $('rAgain').onclick = () => { if (settings.mode === 'champ') { const s = loadSeason(); if (s && s.finished) store.del('apexgp2-season'); } withLoading(startWeekend); };
+  $('pQuit').onclick = toMenu;
+  // a short ad at the natural break after a race (only on game portals; elsewhere it continues straight away)
+  $('rMenu').onclick = () => midgameAd().then(toMenu);
+  $('rAgain').onclick = () => midgameAd().then(() => { if (settings.mode === 'champ') { const s = loadSeason(); if (s && s.finished) store.del('apexgp2-season'); } withLoading(startWeekend); });
+  $('stratBoost').onclick = () => {
+    const b = $('stratBoost'); b.disabled = true;
+    rewardedAd().then(ok => {
+      b.disabled = false;
+      if (!ok) { b.textContent = 'No ad available right now'; return; }
+      const g = game.grid, i = g.indexOf(game.player), j = Math.max(0, i - 3);
+      g.splice(i, 1); g.splice(j, 0, game.player);
+      $('stratSub').textContent = game.T.def.name + ' · ' + game.laps + ' laps · Grid P' + (j + 1) + ' of ' + g.length;
+      b.classList.add('hidden');
+    });
+  };
   $('qNext').onclick = () => { $('qres').classList.add('hidden'); $('hud').classList.remove('hidden'); withLoading(nextQualiStep); };
   $('stratGo').onclick = () => withLoading(startRace);
   $('leaveGarage').onclick = leaveGarage;
@@ -1624,6 +1640,8 @@ function frame(now) {
     if (!window.__camLock) updateMenuCamera(dt);
     focus.copy(camera.position).setY(0);
   }
+  // tell the game portal when the player is actually driving (it uses this to time ads)
+  if (game.state === 'race' && game.player && !game.paused && game.phase !== 'idle' && game.phase !== 'finished') gameplayStart(); else gameplayStop();
   renderWeather(dt);
   world.update(dt, focus, camera);
   renderer.render(scene, camera);
@@ -1638,8 +1656,14 @@ function updateSound(dt) {
   sound.update(dt, { on: true, rpm: p.rpm, throttle: game.phase === 'lights' ? (keys.w ? 1 : 0) : p.inp.throttle, gear: p.gear, speed: Math.abs(p.v), kerb: p.surf === 1, slide: Math.max(Math.abs(p.slip) * 2.5, lock ? 0.6 : 0, p.scrub > 0.9 ? 0.4 : 0) * (weather.N && weather.wetAt(p.idx) > 0.3 ? 0.2 : 1), rain: weather.N ? weather.rainAt(p.idx) : 0, impact: p.impact || 0, rival });
   p.impact = 0;
 }
+await initPlatform({
+  mute: () => { try { sound.ctx && sound.ctx.suspend(); } catch (e) {} },
+  unmute: () => { try { sound.ctx && sound.ctx.resume(); } catch (e) {} },
+});
+loadingStart();
 await loadCarModel('js/car.bin?v=61452607');
 initMenu();
+loadingStop();
 requestAnimationFrame(frame);
 
 // debugging hooks for automated checks

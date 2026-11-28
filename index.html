@@ -260,7 +260,7 @@ table.res tr.me td{background:rgba(255,204,0,.16);color:var(--acc);font-weight:7
 
 <div id="qres" class="overlay hidden"><div class="card panel" style="min-width:560px"><h2 id="qTitle">Qualifying</h2><table class="res" id="qTable"></table><div class="btns" style="flex-direction:row"><button class="btn primary" id="qNext" style="flex:1">Continue</button></div></div></div>
 
-<div id="strategy" class="overlay hidden"><div class="card panel" style="min-width:640px"><h2>Race Strategy</h2><div id="stratSub" style="color:var(--muted);font-size:20px;margin:-6px 0 6px"></div><div id="stratWx" class="wxline"></div><div id="stratCards"></div><div class="keys" style="margin-top:10px">The engineer will call you in on the planned lap. Press <kbd>P</kbd> during the race to box or stay out.</div><div class="btns"><button class="btn primary" id="stratGo">Go to the grid</button></div></div></div>
+<div id="strategy" class="overlay hidden"><div class="card panel" style="min-width:640px"><h2>Race Strategy</h2><div id="stratSub" style="color:var(--muted);font-size:20px;margin:-6px 0 6px"></div><div id="stratWx" class="wxline"></div><div id="stratCards"></div><div class="keys" style="margin-top:10px">The engineer will call you in on the planned lap. Press <kbd>P</kbd> during the race to box or stay out.</div><div class="btns"><button class="btn hidden" id="stratBoost">▶ Watch a short ad: start 3 places higher</button><button class="btn primary" id="stratGo">Go to the grid</button></div></div></div>
 
 <div id="garageBar" class="hidden"><div class="gt">IN THE GARAGE</div><button class="btn primary" id="leaveGarage">Leave garage (W)</button></div>
 
@@ -272,6 +272,7 @@ table.res tr.me td{background:rgba(255,204,0,.16);color:var(--acc);font-weight:7
   <button class="btn primary" id="acceptBtn">I ACCEPT</button>
 </div>
 
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
